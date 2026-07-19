@@ -3,7 +3,7 @@ import json
 
 from fetcher import fetch_papers
 from cleaner import prepare_context
-from agent import draft_summary, critique_draft, revise_summary
+from agent import draft_summary, critique_draft, revise_summary, extract_keywords, filter_relevant_papers
 
 app = Flask(__name__)
 app.secret_key = "arxiv-secret-key-2024"
@@ -15,14 +15,25 @@ def index():
 @app.route("/api/summarize", methods=["POST"])
 def summarize():
     topic = request.form["topic"]
-    num_papers = int(request.form.get("num_papers", 3))
 
-    papers = fetch_papers(topic.strip(), max_results=num_papers)
+    # Step 1 - Extract clean keywords from user question
+    keywords = extract_keywords(topic)
+
+    # Step 2 - Fetch papers using keywords
+    papers = fetch_papers(keywords.strip(), max_results=5)
+
+    # Step 3 - Filter irrelevant papers
+    papers = filter_relevant_papers(topic, papers)
+
+    # Step 4 - Prepare context
     context = prepare_context(papers)
+
+    # Step 5 - Agentic loop
     draft = draft_summary(context)
     critique_raw = critique_draft(context, draft)
     final = revise_summary(draft, critique_raw)
 
+    # Step 6 - Parse critique
     critique_items = []
     try:
         critique_json = json.loads(critique_raw)
@@ -34,8 +45,9 @@ def summarize():
     except Exception:
         critique_items = [critique_raw]
 
-    # Save to session for download
+    # Step 7 - Save to session for download
     session["topic"] = topic
+    session["keywords"] = keywords
     session["final_summary"] = final
     session["draft"] = draft
     session["critique_items"] = critique_items
@@ -43,15 +55,18 @@ def summarize():
 
     return jsonify({
         "topic": topic,
+        "keywords": keywords,
         "papers": papers,
         "draft": draft,
         "critique_items": critique_items,
         "final_summary": final
     })
 
+
 @app.route("/download")
 def download():
     topic = session.get("topic", "report")
+    keywords = session.get("keywords", "")
     final_summary = session.get("final_summary", "")
     draft = session.get("draft", "")
     critique_items = session.get("critique_items", [])
@@ -59,6 +74,7 @@ def download():
 
     lines = []
     lines.append(f"# Final Report: {topic}\n")
+    lines.append(f"_Keywords used for search: {keywords}_\n")
     lines.append("## Introduction\n")
     lines.append(f"{final_summary}\n")
     lines.append("## Background and Context\n")
@@ -81,6 +97,7 @@ def download():
         mimetype="text/markdown",
         headers={"Content-Disposition": f"attachment; filename={filename}"}
     )
+
 
 if __name__ == "__main__":
     app.run(debug=True)

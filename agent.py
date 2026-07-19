@@ -78,3 +78,53 @@ def revise_summary(draft: str, critique: str) -> str:
         ]
     )
     return response.choices[0].message.content
+
+def extract_keywords(topic: str) -> str:
+    response = client.chat.completions.create(
+        model="llama-3.3-70b-versatile",
+        temperature=0,
+        messages=[
+            {
+                "role": "system",
+                "content": (
+                    "Extract 2-4 concise academic search keywords from the user's question. "
+                    "Return only the keywords separated by spaces, nothing else. No explanation."
+                )
+            },
+            {
+                "role": "user",
+                "content": f"Question: {topic}"
+            }
+        ]
+    )
+    return response.choices[0].message.content.strip()
+
+
+def filter_relevant_papers(topic: str, papers: list) -> list:
+    filtered = []
+    for paper in papers:
+        response = client.chat.completions.create(
+            model="llama-3.3-70b-versatile",
+            temperature=0,
+            messages=[
+                {
+                    "role": "system",
+                    "content": "Answer only YES or NO. Nothing else."
+                },
+                {
+                    "role": "user",
+                    "content": (
+                        f"User question: {topic}\n\n"
+                        f"Paper title: {paper['title']}\n"
+                        f"Abstract: {paper['abstract'][:300]}\n\n"
+                        "Is this paper directly relevant to the user's question?"
+                    )
+                }
+            ]
+        )
+        answer = response.choices[0].message.content.strip().upper()
+        if "YES" in answer:
+            filtered.append(paper)
+
+    # Fallback — if nothing passes the filter return all papers
+    return filtered if filtered else papers

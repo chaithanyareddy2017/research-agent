@@ -38,12 +38,6 @@
         class="flex-1 border border-gray-300 rounded px-3 py-1.5 text-xs
                focus:outline-none focus:ring-1 focus:ring-blue-400"
       />
-      <select id="numPapers"
-        class="border border-gray-300 rounded px-2 py-1.5 text-xs focus:outline-none">
-        <option value="3">3 papers</option>
-        <option value="5">5 papers</option>
-        <option value="10">10 papers</option>
-      </select>
       <button id="submitBtn" onclick="runAgent()"
         class="bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium
                px-4 py-1.5 rounded transition-colors whitespace-nowrap flex items-center gap-2">
@@ -115,9 +109,8 @@
   // Delay helper
   const wait = (ms) => new Promise(r => setTimeout(r, ms));
 
-  async function runAgent() {
+async function runAgent() {
     const topic = document.getElementById('topicInput').value.trim();
-    const numPapers = document.getElementById('numPapers').value;
     if (!topic) { alert('Please enter a research topic.'); return; }
 
     // UI: loading state
@@ -130,7 +123,7 @@
     document.getElementById('stepsList').classList.remove('hidden');
     document.getElementById('stepsTopic').textContent = topic;
 
-    // Animate steps with delays to simulate progress
+    // Animate steps
     setStep('step1', 'running');
     await wait(400);
     setStep('step1', 'done');
@@ -142,35 +135,50 @@
     setStep('step3', 'done');
     setStep('step4', 'running');
 
-    // Actual API call
-    const formData = new FormData();
-    formData.append('topic', topic);
-    formData.append('num_papers', numPapers);
+    try {
+        // Fetch — no num_papers
+        const formData = new FormData();
+        formData.append('topic', topic);
 
-    const response = await fetch('/api/summarize', {
-      method: 'POST',
-      body: formData
-    });
+        const response = await fetch('/api/summarize', {
+            method: 'POST',
+            body: formData
+        });
 
-    const data = await response.json();
+        if (!response.ok) {
+            throw new Error(`Server error: ${response.status}`);
+        }
 
-    // Animate remaining steps
-    setStep('step4', 'done');
-    setStep('step5', 'running');
-    await wait(300);
-    setStep('step5', 'done');
-    setStep('step6', 'running');
-    await wait(300);
-    setStep('step6', 'done');
+        const data = await response.json();
 
-    // Reset button
-    document.getElementById('btnText').textContent = 'Submit';
-    document.getElementById('btnSpinner').classList.add('hidden');
-    document.getElementById('submitBtn').disabled = false;
+        // Animate remaining steps
+        setStep('step4', 'done');
+        setStep('step5', 'running');
+        await wait(300);
+        setStep('step5', 'done');
+        setStep('step6', 'running');
+        await wait(300);
+        setStep('step6', 'done');
 
-    // Render results
-    renderResults(data);
-  }
+        // Reset button
+        document.getElementById('btnText').textContent = 'Submit';
+        document.getElementById('btnSpinner').classList.add('hidden');
+        document.getElementById('submitBtn').disabled = false;
+
+        renderResults(data);
+
+    } catch (error) {
+        console.error('Error:', error);
+        document.getElementById('btnText').textContent = 'Submit';
+        document.getElementById('btnSpinner').classList.add('hidden');
+        document.getElementById('submitBtn').disabled = false;
+        document.getElementById('results').innerHTML = `
+            <div class="bg-red-50 border border-red-200 rounded p-4 text-xs text-red-600">
+                Error: ${error.message}. Check the terminal for details.
+            </div>
+        `;
+    }
+}
 
   function renderResults(data) {
     const papersHTML = data.papers.map((p, i) => `
